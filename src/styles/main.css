@@ -1,0 +1,149 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #1e293b;
+  color: #f8fafc;
+  font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* 글래스모피즘 유틸리티 */
+.glass {
+  background: rgba(15, 23, 42, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+.glass-light {
+  background: rgba(30, 41, 59, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+/* 3D 캔버스 컨테이너 */
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  touch-action: none;
+}
+#canvas-container canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 커스텀 스크롤바 */
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+  border-radius: 999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.6);
+  border-radius: 999px;
+}
+
+/* 토스트 및 배너 애니메이션 */
+@keyframes slideDown {
+  from { opacity: 0; transform: translate(-50%, -16px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.animate-slide-down {
+  animation: slideDown 0.25s ease-out forwards;
+}
+
+@keyframes popVerdict {
+  0% { opacity: 0; transform: translate(-50%, -40%) scale(0.7); }
+  20% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  35% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  85% { opacity: 1; transform: translate(-50%, -58%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -68%) scale(0.95); }
+}
+.animate-verdict {
+  animation: popVerdict 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 만화책 뾰족 말풍선 콤보 애니메이션 */
+@keyframes comicPopShake {
+  0% { opacity: 0; transform: scale(0.35) rotate(-14deg); }
+  45% { opacity: 1; transform: scale(1.18) rotate(5deg); }
+  65% { transform: scale(0.95) rotate(-4deg); }
+  82% { transform: scale(1.04) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-3deg); }
+}
+@keyframes comicExit {
+  0% { opacity: 1; transform: scale(1) rotate(-3deg); }
+  100% { opacity: 0; transform: scale(0.5) rotate(10deg) translateY(-16px); }
+}
+@keyframes comicBurstStar {
+  0% { opacity: 0; transform: scale(0.4); }
+  40% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 0.9; transform: scale(1); }
+}
+.animate-comic-pop {
+  animation: comicPopShake 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-comic-exit {
+  animation: comicExit 0.32s ease-in forwards;
+}
+.animate-comic-burst {
+  animation: comicBurstStar 0.45s ease-out forwards;
+}
+.comic-ink-text {
+  -webkit-text-stroke: 2px #111827;
+  text-shadow: 3px 3px 0 #111827;
+}
+.comic-sub-text {
+  text-shadow: 2px 2px 0 #111827;
+}
+
+/* 버튼 터치 피드백 */
+.btn-game {
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  cursor: pointer;
+}
+.btn-game:active {
+  transform: scale(0.96);
+}
+
+/* 내 턴 단계별 안내 & 버튼 황금빛 맥동 애니메이션 */
+@keyframes amberPulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.72), 0 0 14px rgba(250, 204, 21, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(250, 204, 21, 0), 0 0 24px rgba(250, 204, 21, 0.9);
+  }
+}
+.step-pill-active {
+  animation: amberPulseGlow 1.5s ease-in-out infinite;
+}
+.btn-golden-pulse {
+  animation: amberPulseGlow 1.4s ease-in-out infinite;
+  border: 2px solid #fde047 !important;
+}
+.btn-pulse-gold {
+  animation: amberPulseGlow 1.4s ease-in-out infinite;
+}
+
+/* QR 코드 배경 보정 */
+#qr-modal-box img, #qr-modal-box canvas {
+  margin: 0 auto;
+  border-radius: 12px;
+}

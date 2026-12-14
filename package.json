@@ -1,0 +1,29 @@
+{
+  "name": "davinci-code-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "다빈치코드 3D 보드게임 — 서버 권한형 멀티플레이(Node + WebSocket) 지원",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "prestart": "npm run build:css",
+    "start": "node server/index.js",
+    "predev": "npm run build:css",
+    "dev": "node --watch server/index.js",
+    "build:css": "tailwindcss -c tailwind.config.cjs -i src/styles/tailwind.css -o dist/tailwind.css --minify",
+    "postinstall": "npm run build:css",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "e2e": "node tools/e2e.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "tailwindcss": "^3.4.17",
+    "three": "0.128.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^23.11.1"
+  }
+}
