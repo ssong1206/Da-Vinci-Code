@@ -5,3 +5,6 @@ dist/
 production/session-state/
 production/session-logs/
 site/
+
+# 생성한 원본 시트(약 34MB)는 저장소에 올리지 않는다 — 자른 결과는 assets/characters 에 있다
+assets/source/

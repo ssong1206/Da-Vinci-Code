@@ -37,14 +37,20 @@ src/shared/             서버와 브라우저가 같이 쓰는 순수 로직 (D
   engine.js             규칙 엔진 · 상태 전이 · 플레이어별 시야(makeView)
   ai.js, driver.js      봇 판단 · 봇/일시정지 타이머
   rng.js                시드 가능한 난수 (테스트·재현용)
+  characters.js         동물 캐릭터 목록 · 좌석 배정 (그림이 준비된 것만)
 src/client/             브라우저 코드
   three/                3D 장면 (테이블, 타일, 주사위, 입력)
   ui/                   HUD, 모달, 로비, 대기실, 교사 대시보드
   game/presenter.js     시야 → 화면 반영
+  game/seatActors.js    좌석 동물 캐릭터 연출 (표정 전환, 앞발로 뽑기·놓기·가리키기)
   net/                  localController(싱글) / onlineController(WebSocket)
 server/                 Node 서버 (HTTP + WebSocket, 방 관리, 교사 제어)
+assets/characters/      화면에 쓰는 캐릭터 그림 (동물별 8포즈 WebP, 배경 투명)
+assets/background/      술집 배경
+assets/source/          생성한 원본 시트 (서버·사이트에는 올라가지 않음)
 tests/                  단위·통합 테스트
 tools/e2e.mjs           실제 Chrome으로 하는 종단 검증
+tools/assets/           원본 시트 → 캐릭터 그림 자르기·배경 지우기
 ```
 
 핵심 원칙: **규칙 판정은 서버(또는 싱글의 로컬 엔진)에서만** 합니다. 온라인 클라이언트는 자기 좌석의 시야만 받으므로 상대의 숨은 숫자는 네트워크로 전달되지 않습니다.
@@ -73,6 +79,29 @@ E2E_BACKEND=firebase npm run e2e        # 실제 Firebase로 종단 검증 (site
 `main`에 푸시하면 `.github/workflows/pages.yml`이 테스트 후 자동으로 배포합니다
 (저장소 Settings → Pages → Source를 **GitHub Actions**로 설정해야 합니다).
 Firebase 웹 설정(`src/client/net/firebase/config.js`)은 공개되어도 되는 값입니다.
+
+## 동물 캐릭터
+
+게임 시작 전에 동물을 고르고(로비·대기실), 게임에서는 각 자리에 그 동물이 앉아 표정과 앞발로 연출합니다.
+캐릭터는 화면 연출일 뿐 규칙에는 영향이 없습니다. 고르지 않은 자리와 봇은 아직 안 쓰인 동물이 자동 배정됩니다.
+
+새 동물을 추가하는 순서 (예: `sloth`)
+
+1. 캐릭터 시트와 포즈 시트(마젠타 `#FF00FF` 배경)를 원본 그대로 `assets/source/sloth/` 에 둡니다.
+2. 포즈 시트를 자릅니다. 컷 순서는 읽는 순서(위→아래, 왼→오른)이고 이름은 아래와 같습니다.
+   ```bash
+   node tools/assets/slice-sheet.mjs assets/source/sloth/pose-sheet.webp assets/characters/sloth \
+     --names idle,thinking,cheer,shocked,defeated,reach,grip,point \
+     --ignore 1850,990,150,135 --preview production/qa/evidence/asset-sloth-poses.png
+   ```
+   `--ignore` 는 이미지 생성 도구의 워터마크 위치입니다. 컷 수가 다르면 스크립트가 알려 줍니다.
+3. 미리보기 이미지를 눈으로 확인한 뒤 `src/shared/characters.js` 에서 해당 동물의 `ready` 를 `true` 로 바꿉니다.
+
+옆자리(왼쪽·오른쪽)에 앉을 때 옆모습으로 보이게 하려면 `side-idle`, `side-thinking`, `side-cheer`, `side-shocked`, `side-defeated`
+(화면 왼쪽을 보는 옆모습) 5장을 같은 폴더에 넣고 `characters.js` 의 해당 동물 `side` 를 `true` 로 바꿉니다.
+앞발 포즈(reach·grip·point)는 정면 것을 그대로 씁니다. 옆모습 그림이 없으면 정면 그림을 씁니다.
+
+배경 그림의 워터마크는 `node tools/assets/clean-background.mjs <입력> <출력>` 으로 지웁니다.
 
 ## 테스트
 

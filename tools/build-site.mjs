@@ -22,6 +22,8 @@ mkdirSync(resolve(out, 'vendor'), { recursive: true });
 
 cpSync(resolve(root, 'index.html'), resolve(out, 'index.html'));
 cpSync(resolve(root, 'src'), resolve(out, 'src'), { recursive: true });
+// 화면에 쓰는 그림만 복사한다 (assets/source 의 원본 시트는 제외)
+for (const dir of ['characters', 'background']) cpSync(resolve(root, 'assets', dir), resolve(out, 'assets', dir), { recursive: true });
 cpSync(resolve(root, 'dist/tailwind.css'), resolve(out, 'dist/tailwind.css'));
 cpSync(resolve(root, 'dist/firebase.js'), resolve(out, 'dist/firebase.js'));
 cpSync(resolve(root, 'node_modules/three/build/three.min.js'), resolve(out, 'vendor/three.min.js'));

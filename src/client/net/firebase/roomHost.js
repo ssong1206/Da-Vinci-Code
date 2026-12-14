@@ -116,6 +116,7 @@ export class FirebaseRoomHost {
 
     let err = null;
     if (v.kind === 'start') err = this.core.start(v.uid);
+    else if (v.kind === 'avatar') err = this.core.setAvatar(v.uid, v.avatar);
     else if (v.kind === 'rematch') this.core.rematch(v.uid);
     else if (v.kind === 'act' && v.action && typeof v.action === 'object') err = this.core.act(v.uid, v.action);
     if (err) this.#writeError(v.uid, err);

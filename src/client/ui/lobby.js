@@ -9,6 +9,7 @@ import { enterGame, leaveGame, handleUpdate, setConnection } from '../game/prese
 import { showToast } from './hud.js';
 import { showAnnouncement } from './flowUi.js';
 import { renderWaitingRoom, setWaitingHint, closeWaitingRoom, bindWaitingRoom } from './waitingRoom.js';
+import { mountPicker, getAvatar } from './characterPicker.js';
 
 let singlePlayerCount = 4;
 
@@ -29,6 +30,7 @@ function startSingle() {
     playerName: $('single-nickname').value.trim() || '플레이어',
     playerCount: singlePlayerCount,
     includeJoker: $('single-joker-toggle').checked,
+    avatar: getAvatar(),
     handlers: { onUpdate: handleUpdate, onRejected: showToast }
   });
   enterGame(controller, '싱글 AI 대전');
@@ -50,6 +52,12 @@ export async function joinRoom(code, name) {
     handlers: {
       onLobby: ({ room, host }) => {
         sessionStorage.setItem('dvc.active', JSON.stringify({ code, name: controller.name }));
+        if (!controller.avatarSent) {
+          // 입장하자마자 내가 고른 동물을 방에 알린다
+          controller.avatarSent = true;
+          const avatar = getAvatar();
+          if (avatar) controller.setAvatar(avatar);
+        }
         renderWaitingRoom(controller, room, host);
       },
       onUpdate: (payload) => {
@@ -103,6 +111,9 @@ export function bindLobby() {
       });
     });
   });
+
+  mountPicker($('picker-single'));
+  mountPicker($('picker-student'));
 
   $('btn-start-single').addEventListener('click', startSingle);
 

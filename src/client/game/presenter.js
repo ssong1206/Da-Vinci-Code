@@ -9,6 +9,7 @@ import { isMyTurn } from '../selectors.js';
 import { threeEnv } from '../three/env.js';
 import { sync3DTable, clear3DTable } from '../three/sync.js';
 import { syncDice } from '../three/dice3d.js';
+import { syncSeatActors, playSeatEvents, clearSeatActors } from './seatActors.js';
 import { setIntents } from '../three/input.js';
 import { updateHUD, showToast, showVerdictBadge, showComboBubble, showComboEnd, hideComboBubble } from '../ui/hud.js';
 import { addLog, clearLog, describeEvent } from '../ui/log.js';
@@ -50,6 +51,7 @@ export function leaveGame() {
   closeGuessModal();
   hideComboBubble(true);
   clear3DTable();
+  clearSeatActors();
   resetSession();
   lastGameId = null;
   switchScreen('lobby');
@@ -72,6 +74,7 @@ export function setConnection(state) {
 
 function resetForNewGame() {
   clear3DTable();
+  clearSeatActors();
   clearLog();
   hideComboBubble(true);
   closeGuessModal();
@@ -202,6 +205,8 @@ export function handleUpdate({ view, events = [], paused = false, rematch = null
     onDrawArrive: () => session.view && updatePendingBox(session.view)
   });
   syncDice(view);
+  syncSeatActors(view);
+  playSeatEvents(view, events);
   updateHUD(view);
   renderModals(view);
 }

@@ -116,6 +116,19 @@ describe('정적 파일 서버', () => {
     assert.equal((await fetch(`${BASE}/vendor/three.min.js`)).status, 200);
   });
 
+  it('화면에 쓰는 그림은 서빙하고 .webp는 이미지로 내려준다', async () => {
+    const res = await fetch(`${BASE}/assets/characters/bulldog/idle.webp`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'image/webp');
+    assert.equal((await fetch(`${BASE}/assets/background/tavern.webp`)).status, 200);
+  });
+
+  it('assets 안이라도 원본 시트(assets/source)와 알 수 없는 폴더는 404', async () => {
+    for (const p of ['/assets/source/bulldog/pose-sheet.webp', '/assets/', '/assets', '/assets/characters/../source/bulldog/pose-sheet.webp', '/assets/characters/%2e%2e/source/bulldog/pose-sheet.webp']) {
+      assert.equal((await fetch(`${BASE}${p}`)).status, 404, p);
+    }
+  });
+
   it('서버 코드, package.json, node_modules, 경로 탈출은 404', async () => {
     for (const p of ['/server/index.js', '/package.json', '/node_modules/ws/package.json', '/src/../package.json', '/%2e%2e/package.json', '/src/%2e%2e/package.json', '/tests/unit/engine/engine.test.js']) {
       const res = await fetch(`${BASE}${p}`);
@@ -186,6 +199,30 @@ describe('멀티플레이 방', () => {
     t.close();
     a.c.close();
     b.c.close();
+  });
+
+  it('고른 동물 캐릭터가 대기실과 시야에 실리고, 모르는 캐릭터는 거부된다', async () => {
+    const t = await teacher();
+    const code = await createRoom(t, { name: '동물모둠', maxPlayers: 2 });
+    const a = await student(code, '가');
+    const b = await student(code, '나');
+
+    b.c.send({ t: 'avatar', avatar: 'bulldog' });
+    const lobby = await a.c.waitFor((m) => m.t === 'lobby' && m.room.members.some((x) => x.avatar === 'bulldog'));
+    assert.deepEqual(lobby.room.members.map((x) => x.avatar), [null, 'bulldog']);
+
+    a.c.send({ t: 'avatar', avatar: 'dragon' });
+    const err = await a.c.waitFor((m) => m.t === 'error' || m.t === 'rejected');
+    assert.match(err.error, /캐릭터/);
+
+    a.c.send({ t: 'start' });
+    const state = await a.c.waitFor((m) => m.t === 'state');
+    // 고른 사람은 그대로, 안 고른 사람은 아직 안 쓰인 캐릭터를 받아 서로 겹치지 않는다
+    assert.equal(state.view.players[1].avatar, 'bulldog');
+    assert.ok(state.view.players[0].avatar && state.view.players[0].avatar !== 'bulldog');
+    a.c.close();
+    b.c.close();
+    t.close();
   });
 
   it('정원이 차거나 시작된 방에는 새로 들어올 수 없고, 없는 방은 실패한다', async () => {

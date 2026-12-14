@@ -4,6 +4,11 @@ import { animate } from './animate.js';
 import { onCanvasPointerDown, onCanvasPointerMove } from './input.js';
 import { updateFrameDecideButtons } from './decideButtons.js';
 import { $ } from '../dom.js';
+import { layoutSeatActors } from '../game/seatActors.js';
+
+// 캐릭터가 앉을 자리를 만들려고 테이블에서 한 걸음 물러선다
+const ZOOM_OUT = 1.2;
+const LOOK_AT = new THREE.Vector3(0, 0, -0.8);
 
 function updateCameraFraming() {
   if (!threeEnv.camera) return;
@@ -18,8 +23,10 @@ function updateCameraFraming() {
     threeEnv.camera.fov = 45;
     threeEnv.camera.position.set(0, 19.8, 21.8);
   }
-  threeEnv.camera.lookAt(0, 0, 1.0);
+  threeEnv.camera.position.sub(LOOK_AT).multiplyScalar(ZOOM_OUT).add(LOOK_AT);
+  threeEnv.camera.lookAt(LOOK_AT);
   threeEnv.camera.updateProjectionMatrix();
+  threeEnv.camera.updateMatrixWorld();
 }
 
 function onWindowResize() {
@@ -27,6 +34,7 @@ function onWindowResize() {
   updateCameraFraming();
   threeEnv.renderer.setSize(window.innerWidth, window.innerHeight);
   updateFrameDecideButtons();
+  layoutSeatActors();
 }
 
 /** Three.js 장면 초기화. 실패하면 false (UI는 계속 동작하지만 보드는 보이지 않는다) */
@@ -38,12 +46,13 @@ export function initThree() {
   try {
     const container = $('canvas-container');
     threeEnv.scene = new THREE.Scene();
-    threeEnv.scene.background = new THREE.Color('#1e293b');
+    threeEnv.scene.background = null; // 투명: 술집 배경 그림이 비쳐 보인다
 
     threeEnv.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 120);
     updateCameraFraming();
 
-    threeEnv.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    threeEnv.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    threeEnv.renderer.setClearColor(0x000000, 0);
     threeEnv.renderer.setSize(window.innerWidth, window.innerHeight);
     threeEnv.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     threeEnv.renderer.shadowMap.enabled = true;
@@ -55,9 +64,9 @@ export function initThree() {
     container.appendChild(threeEnv.renderer.domElement);
 
     // 균형 잡힌 3점 조명 (과노출 방지)
-    threeEnv.scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x334155, 0.72));
+    threeEnv.scene.add(new THREE.HemisphereLight(0xffeccc, 0x3a2a1c, 0.7));
 
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 0.68);
+    const keyLight = new THREE.DirectionalLight(0xffe0a8, 0.78);
     keyLight.position.set(10, 24, 14);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
@@ -69,7 +78,7 @@ export function initThree() {
     keyLight.shadow.bias = -0.0005;
     threeEnv.scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.22);
+    const fillLight = new THREE.DirectionalLight(0xffc98a, 0.18);
     fillLight.position.set(-14, 12, -10);
     threeEnv.scene.add(fillLight);
 

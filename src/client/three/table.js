@@ -6,13 +6,13 @@ function createFeltTexture() {
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   const grad = ctx.createRadialGradient(512, 512, 80, 512, 512, 680);
-  grad.addColorStop(0, '#84c7e6');
-  grad.addColorStop(1, '#5ca6cb');
+  grad.addColorStop(0, '#3b7a5c');
+  grad.addColorStop(1, '#244f3c');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 1024);
 
   // 중앙 원형 장식선
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.strokeStyle = 'rgba(255, 233, 180, 0.22)';
   ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.arc(512, 512, 185, 0, Math.PI * 2);
@@ -34,7 +34,7 @@ export function buildTableMesh() {
   feltMesh.receiveShadow = true;
   threeEnv.tableGroup.add(feltMesh);
 
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8c5e3c, roughness: 0.65, metalness: 0.08 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x5e3a20, roughness: 0.65, metalness: 0.08 });
   const railH = RAIL_HEIGHT + 0.4;
   const railY = RAIL_HEIGHT - railH / 2;
 

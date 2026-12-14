@@ -12,6 +12,7 @@
  */
 import { createGame, applyAction, makeView, PHASE } from './engine.js';
 import { GameDriver } from './driver.js';
+import { assignAvatars, cleanAvatar } from './characters.js';
 
 export const BOT_NAMES = ['알파봇', '베타봇', '감마봇'];
 
@@ -39,7 +40,7 @@ export class RoomCore {
     this.timers = timers;
     this.now = now;
     this.createdAt = now();
-    this.members = []; // { id, name, online, seat }
+    this.members = []; // { id, name, online, seat, avatar }
     this.game = null;
     this.paused = false;
     this.announcement = null;
@@ -80,7 +81,7 @@ export class RoomCore {
     let n = 2;
     while (this.members.some((m) => m.name === finalName)) finalName = `${cleanText(name, 8, '학생')}${n++}`;
 
-    this.members.push({ id, name: finalName, online: true, seat: null });
+    this.members.push({ id, name: finalName, online: true, seat: null, avatar: null });
     this.#changed();
     return { ok: true, reconnect: false };
   }
@@ -109,6 +110,20 @@ export class RoomCore {
 
   /* ----------------------------- 게임 진행 ----------------------------- */
 
+  /** 대기실에서 동물 캐릭터를 고른다. 오류 문자열 또는 null */
+  setAvatar(id, avatar) {
+    const m = this.#find(id);
+    if (!m) return '방에 없는 사용자입니다.';
+    if (this.game) return '이미 게임이 시작되어 바꿀 수 없습니다.';
+    const clean = cleanAvatar(avatar);
+    if (!clean) return '알 수 없는 캐릭터입니다.';
+    if (m.avatar !== clean) {
+      m.avatar = clean;
+      this.#changed();
+    }
+    return null;
+  }
+
   /** 방장(첫 입장자)만 시작할 수 있다 */
   start(id) {
     if (this.game) return '이미 시작되었습니다.';
@@ -125,9 +140,14 @@ export class RoomCore {
     const total = Math.max(2, this.fillBots ? this.maxPlayers : this.members.length);
     const botCount = total - this.members.length;
 
+    const avatars = assignAvatars([...this.members.map((m) => m.avatar), ...Array(botCount).fill(null)]);
     const players = [
-      ...this.members.map((m) => ({ name: m.name, isAI: false })),
-      ...Array.from({ length: botCount }, (_, i) => ({ name: BOT_NAMES[i], isAI: true }))
+      ...this.members.map((m, i) => ({ name: m.name, isAI: false, avatar: avatars[i] })),
+      ...Array.from({ length: botCount }, (_, i) => ({
+        name: BOT_NAMES[i],
+        isAI: true,
+        avatar: avatars[this.members.length + i]
+      }))
     ];
     this.members.forEach((m, i) => {
       m.seat = i;
@@ -213,7 +233,7 @@ export class RoomCore {
       includeJoker: this.includeJoker,
       fillBots: this.fillBots,
       started: Boolean(this.game),
-      members: this.members.map((m, i) => ({ id: m.id, name: m.name, connected: m.online, host: i === 0 }))
+      members: this.members.map((m, i) => ({ id: m.id, name: m.name, avatar: m.avatar, connected: m.online, host: i === 0 }))
     };
   }
 

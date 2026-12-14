@@ -35,7 +35,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ----------------------------- 서버 기동 ----------------------------- */
 let server;
 if (FIREBASE) {
-  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json' };
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
   const root = resolve('site');
   const http = createServer(async (req, res) => {
     const path = new URL(req.url, BASE).pathname;
@@ -197,6 +197,9 @@ try {
     await page.goto(BASE, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#btn-start-single'); await sleep(600); await shot(page, 'e2e-01-lobby');
     check('로비 렌더링', (await page.$('#btn-start-single')) !== null);
+    const cards = await page.$$eval('#picker-single .avatar-card', (b) => b.map((x) => ({ id: x.dataset.avatar, disabled: x.disabled, pressed: x.getAttribute('aria-pressed') })));
+    check('로비: 동물 6종이 보이고 그림이 준비된 것만 고를 수 있다', cards.length === 6 && cards.filter((c) => !c.disabled).length >= 1 && cards.find((c) => c.id === 'bulldog')?.pressed === 'true', JSON.stringify(cards));
+    await page.click('#picker-single [data-avatar="bulldog"]');
 
     await page.click('#single-player-count-group [data-count="3"]');
     await page.click('#btn-start-single');
@@ -207,6 +210,8 @@ try {
     await shot(page, 'e2e-03-setup-choose');
     const choices = await page.$$eval('#setup-choose-buttons button', (b) => b.length);
     check('준비 단계에서 색 구성을 직접 고른다 (4장이면 5가지 선택지)', choices === 5, `${choices}개`);
+    const actorsSingle = await page.$$eval('.seat-actor', (n) => n.map((e) => e.dataset.avatar));
+    check('싱글: 3인 모두 동물 캐릭터가 앉아 있다', actorsSingle.length === 3 && actorsSingle.every(Boolean), JSON.stringify(actorsSingle));
 
     const finished = await playToEnd([page], {
       onPhase: async (p, phase) => {
@@ -277,8 +282,14 @@ try {
     await b.waitForSelector('#modal-waiting:not(.hidden)');
     await sleep(500);
     await shot(a, 'e2e-06-online-waiting-host');
-    const injected = await a.$$eval('#waiting-members img', (n) => n.length);
-    check('이름의 HTML이 실행되지 않고 글자로만 표시된다 (XSS)', injected === 0);
+    // 이름 칸에 주입된 <img src=x onerror=...> 가 실제 요소로 만들어졌는지 본다 (동물 그림의 <img>는 정상이다)
+    const injected = await a.$$eval('#waiting-members img[src="x"], #waiting-members [onerror]', (n) => n.length);
+    const shownName = await a.$$eval('#waiting-members li', (rows) => rows.some((r) => r.textContent.includes('<img src=x')));
+    check('이름의 HTML이 실행되지 않고 글자로만 표시된다 (XSS)', injected === 0 && shownName);
+
+    // 대기실: 입장하면 내가 고른 동물이 방 모두에게 보인다
+    const portraits = await a.$$eval('#waiting-members .member-avatar img', (n) => n.map((i) => i.getAttribute('src')));
+    check('대기실에서 모든 친구의 동물 캐릭터가 보인다', portraits.length === 2 && portraits.every((src) => src.includes('/characters/bulldog/')), JSON.stringify(portraits));
 
     const hostHasStart = await a.$eval('#btn-waiting-start', (e) => !e.classList.contains('hidden'));
     const guestHasStart = await b.$eval('#btn-waiting-start', (e) => !e.classList.contains('hidden'));
@@ -309,6 +320,8 @@ try {
     });
     check('온라인: 2명이 끝까지 진행하고 승자가 나온다', finished);
     check('온라인: 두 클라이언트의 좌석이 서로 다르다', seatsDistinct);
+    const actorsOnline = await a.$$eval('.seat-actor', (n) => n.map((e) => e.dataset.avatar));
+    check('온라인: 모든 좌석에 동물 캐릭터가 앉아 있다', actorsOnline.length === 2 && actorsOnline.every(Boolean), JSON.stringify(actorsOnline));
     // 진행 중 여러 번 확인
     check('온라인: 상대의 숨은 패 값이 클라이언트에 전달되지 않는다', !leak);
 

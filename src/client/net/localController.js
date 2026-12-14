@@ -5,17 +5,18 @@
  */
 import { createGame, applyAction, makeView } from '../../shared/engine.js';
 import { GameDriver } from '../../shared/driver.js';
+import { assignAvatars } from '../../shared/characters.js';
 
 const BOT_NAMES = ['알파봇', '베타봇', '감마봇'];
 
 export class LocalController {
   /**
-   * @param {{playerName:string, playerCount:number, includeJoker:boolean,
+   * @param {{playerName:string, playerCount:number, includeJoker:boolean, avatar?:string|null,
    *          handlers:{onUpdate:Function, onRejected?:Function}}} opts
    */
-  constructor({ playerName, playerCount, includeJoker, handlers }) {
+  constructor({ playerName, playerCount, includeJoker, avatar = null, handlers }) {
     this.kind = 'local';
-    this.config = { playerName, playerCount, includeJoker };
+    this.config = { playerName, playerCount, includeJoker, avatar };
     this.handlers = handlers;
     this.state = null;
     this.driver = null;
@@ -23,10 +24,11 @@ export class LocalController {
 
   start() {
     this.driver?.stop();
-    const { playerName, playerCount, includeJoker } = this.config;
+    const { playerName, playerCount, includeJoker, avatar } = this.config;
+    const avatars = assignAvatars([avatar, ...Array(playerCount - 1).fill(null)]);
     const players = [
-      { name: playerName, isAI: false },
-      ...BOT_NAMES.slice(0, playerCount - 1).map((name) => ({ name, isAI: true }))
+      { name: playerName, isAI: false, avatar: avatars[0] },
+      ...BOT_NAMES.slice(0, playerCount - 1).map((name, i) => ({ name, isAI: true, avatar: avatars[i + 1] }))
     ];
     this.state = createGame({ players, includeJoker, mode: 'single' });
     this.driver = new GameDriver({

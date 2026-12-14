@@ -32,11 +32,14 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon'
 };
 
 // 외부로 내보내도 되는 경로만 허용한다 (소스 외 파일·node_modules·서버 코드는 차단).
 const STATIC_DIRS = ['src', 'dist'];
+// 그림은 화면에 쓰는 하위 폴더만 공개한다 (assets/source 의 원본 시트는 제외)
+const STATIC_ASSET_DIRS = ['characters', 'background'];
 const STATIC_FILES = new Map([
   ['/', 'index.html'],
   ['/index.html', 'index.html'],
@@ -52,7 +55,12 @@ function resolveStatic(urlPath) {
   }
   if (p.includes('\0') || p.includes('..')) return null;
   if (STATIC_FILES.has(p)) return path.join(ROOT, STATIC_FILES.get(p));
-  const top = p.split('/')[1];
+  const [, top, sub] = p.split('/');
+  if (top === 'assets') {
+    if (!STATIC_ASSET_DIRS.includes(sub)) return null;
+    const full = path.resolve(ROOT, '.' + p);
+    return full.startsWith(path.join(ROOT, 'assets', sub) + path.sep) ? full : null;
+  }
   if (!STATIC_DIRS.includes(top)) return null;
   const full = path.resolve(ROOT, '.' + p);
   return full.startsWith(path.join(ROOT, top) + path.sep) ? full : null;
@@ -241,6 +249,12 @@ wss.on('connection', (ws) => {
         ctx.member = result.member;
         send(ws, { t: 'joined', code: room.code, token: result.member.token, name: result.member.name, reconnect: result.reconnect });
         room.sendInitial(result.member);
+        return;
+      }
+      case 'avatar': {
+        if (!ctx.room || ctx.member.ws !== ws) return;
+        const error = ctx.room.setAvatar(ctx.member, msg.avatar);
+        if (error) sendError(ws, error);
         return;
       }
       case 'start': {

@@ -112,6 +112,10 @@ export class OnlineController {
     this.#send({ t: 'act', action });
   }
 
+  setAvatar(avatar) {
+    this.#send({ t: 'avatar', avatar });
+  }
+
   start() {
     this.#send({ t: 'start' });
   }

@@ -69,7 +69,7 @@ function makeDeck(color, includeJoker, rng) {
 
 /**
  * 새 게임 상태를 만든다. 모든 플레이어는 SETUP 단계(흑/백 선택)에서 시작한다.
- * @param {{ players: {name:string,isAI?:boolean}[], includeJoker?:boolean,
+ * @param {{ players: {name:string,isAI?:boolean,avatar?:string|null}[], includeJoker?:boolean,
  *           mode?:'single'|'multi', seed?:number }} opts
  */
 export function createGame({ players, includeJoker = true, mode = 'single', seed }) {
@@ -93,6 +93,7 @@ export function createGame({ players, includeJoker = true, mode = 'single', seed
     players: players.map((p, i) => ({
       id: `p${i}`,
       name: p.name,
+      avatar: p.avatar ?? null, // 화면 연출용 동물 캐릭터 id (규칙과 무관)
       isAI: Boolean(p.isAI),
       away: false,
       eliminated: false,
@@ -482,6 +483,7 @@ export function makeView(state, seat) {
     players: state.players.map((p, i) => ({
       id: p.id,
       name: p.name,
+      avatar: p.avatar ?? null,
       isAI: p.isAI,
       away: p.away,
       eliminated: p.eliminated,

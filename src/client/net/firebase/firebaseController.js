@@ -196,6 +196,10 @@ export class FirebaseController {
     this.#push({ kind: 'act', action });
   }
 
+  setAvatar(avatar) {
+    this.#push({ kind: 'avatar', avatar });
+  }
+
   start() {
     this.#push({ kind: 'start' });
   }

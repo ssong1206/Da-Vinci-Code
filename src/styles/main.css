@@ -30,6 +30,82 @@ html, body {
   border: 1px solid rgba(148, 163, 184, 0.24);
 }
 
+/* 술집 배경: 3D 캔버스는 투명해서 이 그림이 테이블 뒤로 보인다 */
+body {
+  background: #0b0705 url('../../assets/background/tavern.webp') center / cover no-repeat fixed;
+}
+
+/* 좌석 캐릭터 층: 캔버스 뒤(back)·앞(front). 클릭은 모두 아래 캔버스로 통과한다. */
+#seat-actors-back,
+#seat-actors-front {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#seat-actors-back { z-index: 0; }
+#seat-actors-front { z-index: 1; }
+#seat-actors-back::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 55%, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+.seat-actor {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+}
+.seat-actor.flip { transform: translate(-50%, -100%) scaleX(-1); }
+.actor-body {
+  display: block;
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  height: auto;
+  user-select: none;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55));
+  transition: filter 0.3s;
+}
+.seat-actor.is-turn .actor-body { filter: drop-shadow(0 0 16px rgba(255, 196, 90, 0.7)) drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55)); }
+.seat-actor.is-out .actor-body { filter: grayscale(0.7) brightness(0.65); }
+/* 옆자리 캐릭터는 아랫부분이 허공에 뜨지 않게 서서히 어두워진다 */
+.seat-actor[data-side='left'] .actor-body,
+.seat-actor[data-side='right'] .actor-body {
+  -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 97%);
+  mask-image: linear-gradient(to bottom, #000 58%, transparent 97%);
+}
+.seat-actor.pose-pop .actor-body { animation: pose-pop 0.3s ease-out; }
+@keyframes pose-pop {
+  0% { scale: 0.94; }
+  60% { scale: 1.03; }
+  100% { scale: 1; }
+}
+
+.actor-hand {
+  position: absolute;
+  transform-origin: 100% 50%;
+  opacity: 0;
+  filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.55));
+}
+.actor-hand img { display: block; width: 100%; height: auto; }
+.actor-hand.hidden { display: none; }
+.actor-tile {
+  position: absolute;
+  left: 4%;
+  top: 38%;
+  width: 17%;
+  aspect-ratio: 3 / 4;
+  border-radius: 5px;
+  border: 2px solid #94a3b8;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+}
+.actor-tile.hidden { display: none; }
+.actor-tile[data-color='black'] { background: #1e293b; border-color: #64748b; }
+.actor-tile[data-color='white'] { background: #f1f5f9; }
+
 /* 3D 캔버스 컨테이너 */
 #canvas-container {
   position: fixed;
