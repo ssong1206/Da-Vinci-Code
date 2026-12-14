@@ -8,14 +8,17 @@
     "node": ">=20"
   },
   "scripts": {
-    "prestart": "npm run build:css",
+    "prestart": "npm run build",
     "start": "node server/index.js",
-    "predev": "npm run build:css",
+    "predev": "npm run build",
     "dev": "node --watch server/index.js",
     "build:css": "tailwindcss -c tailwind.config.cjs -i src/styles/tailwind.css -o dist/tailwind.css --minify",
-    "postinstall": "npm run build:css",
+    "postinstall": "npm run build",
     "test": "node --test \"tests/**/*.test.js\"",
-    "e2e": "node tools/e2e.mjs"
+    "e2e": "node tools/e2e.mjs",
+    "build:firebase": "esbuild src/client/net/firebase/sdk.entry.js --bundle --format=esm --minify --outfile=dist/firebase.js --log-level=warning",
+    "build": "npm run build:css && npm run build:firebase",
+    "build:site": "node tools/build-site.mjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4",
@@ -24,6 +27,8 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
+    "firebase": "^13.5.0",
     "puppeteer-core": "^23.11.1"
   }
 }

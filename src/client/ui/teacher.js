@@ -2,16 +2,14 @@
  * 교사 대시보드. 서버에 PIN으로 인증한 뒤 방 생성/삭제, 일시정지, 공지, QR 공유를 한다.
  * 방 이름·참가자 이름은 학생이 정할 수 있는 값이므로 HTML에 넣기 전에 반드시 이스케이프한다.
  */
-import { $, show, hide, escapeHtml } from '../dom.js';
+import { $, show, hide, toggle, escapeHtml } from '../dom.js';
 import { switchScreen } from '../screens.js';
-import { wsUrl } from '../net/onlineController.js';
+import { detectBackend } from '../net/backend.js';
+import { createTeacherBackend } from '../net/teacherBackends.js';
 
-let ws = null;
-let authed = false;
+let backend = null;
 let rooms = [];
 let announceTarget = 'ALL';
-
-const send = (msg) => ws && ws.readyState === 1 && ws.send(JSON.stringify(msg));
 
 function setBadge(text, tone) {
   const badge = $('teacher-conn-badge');
@@ -30,44 +28,52 @@ function showAuthError(text) {
   err.classList.remove('hidden');
 }
 
-function connect() {
-  if (ws && ws.readyState <= 1) return;
+async function openTeacher() {
+  switchScreen('teacher');
+  $('teacher-auth-error').classList.add('hidden');
   setBadge('연결 중', 'warn');
-  ws = new WebSocket(wsUrl());
-  ws.addEventListener('open', () => setBadge('PIN 인증 필요', 'warn'));
-  ws.addEventListener('message', (e) => {
-    let msg;
-    try {
-      msg = JSON.parse(e.data);
-    } catch {
-      return;
-    }
-    if (msg.t === 'teacher_ok') {
-      authed = true;
+
+  const kind = await detectBackend();
+  backend = await createTeacherBackend(kind, {
+    onStatus: setBadge,
+    onAuthed: () => {
       hide('teacher-auth');
       $('teacher-pin').value = '';
-      setBadge('서버 연결됨', 'ok');
-    } else if (msg.t === 'teacher_denied') {
-      showAuthError(msg.error);
-    } else if (msg.t === 'rooms') {
-      rooms = msg.rooms;
+      $('teacher-host-note').classList.toggle('hidden', backend.requiresPin);
+    },
+    onAuthError: (text) => {
+      // PIN이 필요 없는 방식(Firebase)에서는 PIN 입력칸 없이 오류만 보여 준다
+      const needsPin = backend?.requiresPin ?? true;
+      toggle('teacher-pin', needsPin);
+      toggle('btn-teacher-auth', needsPin);
+      toggle('teacher-auth-desc', needsPin);
+      show('teacher-auth');
+      showAuthError(text);
+    },
+    onDisconnected: () => {
+      if (!$('screen-teacher').classList.contains('hidden')) show('teacher-auth');
+    },
+    onRooms: (list) => {
+      rooms = list;
       renderRooms();
-    } else if (msg.t === 'error') {
-      showAuthError(msg.error);
     }
   });
-  ws.addEventListener('close', () => {
-    authed = false;
-    setBadge('연결 끊김', 'bad');
-    if ($('screen-teacher') && !$('screen-teacher').classList.contains('hidden')) show('teacher-auth');
-  });
+
+  if (backend.requiresPin) {
+    show('teacher-auth');
+    setTimeout(() => $('teacher-pin').focus(), 50);
+  } else {
+    hide('teacher-auth');
+  }
+  backend.connect();
 }
 
 function closeTeacher() {
-  ws?.close();
-  ws = null;
-  authed = false;
+  backend?.close();
+  backend = null;
   rooms = [];
+  hide('teacher-auth');
+  $('teacher-host-note').classList.add('hidden');
   switchScreen('lobby');
 }
 
@@ -75,12 +81,13 @@ function renderRooms() {
   const grid = $('teacher-rooms-grid');
   $('teacher-room-count').textContent = String(rooms.length);
   if (rooms.length === 0) {
+    grid.dataset.html = '';
     grid.innerHTML =
       '<div class="col-span-full glass-light rounded-2xl p-8 text-center text-slate-400 text-sm">개설된 모둠 방이 없습니다. 왼쪽에서 새 모둠 방을 만들어 주세요.</div>';
     return;
   }
 
-  grid.innerHTML = rooms
+  const html = rooms
     .map((r) => {
       const badge = r.paused
         ? 'bg-rose-500/20 text-rose-300 border-rose-400/40'
@@ -108,26 +115,18 @@ function renderRooms() {
         </div>`;
     })
     .join('');
-}
-
-/** 같은 와이파이의 학생 기기가 열 수 있는 주소 (localhost로 열었다면 서버가 알려 준 LAN 주소) */
-async function joinBaseUrl() {
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return location.origin;
-  try {
-    const info = await (await fetch('/api/info')).json();
-    if (info.lan && info.lan.length > 0) return info.lan[0];
-  } catch {
-    /* 서버 정보를 못 받으면 현재 주소 사용 */
-  }
-  return location.origin;
+  // 방 상태가 그대로면 다시 그리지 않는다 (그리는 도중에 버튼이 바뀌어 클릭이 사라지는 것을 막는다)
+  if (grid.dataset.html === html) return;
+  grid.dataset.html = html;
+  grid.innerHTML = html;
 }
 
 async function openQRModal(room) {
   $('qr-modal-title').textContent = room.name;
   $('qr-modal-code').textContent = `CODE: ${room.code}`;
-  const url = `${await joinBaseUrl()}/?room=${room.code}`;
+  const url = await backend.joinUrl(room.code);
   $('qr-modal-url').textContent = url;
-  $('qr-modal-img').src = `/api/qr?text=${encodeURIComponent(url)}`;
+  $('qr-modal-img').src = await backend.qrSrc(url);
   show('modal-qr');
 }
 
@@ -139,30 +138,23 @@ function openAnnounceModal(target, title) {
 }
 
 export function bindTeacher() {
-  $('btn-open-teacher').addEventListener('click', () => {
-    switchScreen('teacher');
-    show('teacher-auth');
-    $('teacher-auth-error').classList.add('hidden');
-    connect();
-    setTimeout(() => $('teacher-pin').focus(), 50);
-  });
+  $('btn-open-teacher').addEventListener('click', openTeacher);
 
   const submitPin = () => {
     $('teacher-auth-error').classList.add('hidden');
-    send({ t: 'teacher_auth', pin: $('teacher-pin').value.trim() });
+    backend?.auth($('teacher-pin').value.trim());
   };
   $('btn-teacher-auth').addEventListener('click', submitPin);
   $('teacher-pin').addEventListener('keydown', (e) => e.key === 'Enter' && submitPin());
   $('btn-teacher-auth-cancel').addEventListener('click', closeTeacher);
   $('btn-teacher-back').addEventListener('click', closeTeacher);
 
-  $('btn-pause-all').addEventListener('click', () => send({ t: 'pause_all', paused: true }));
-  $('btn-resume-all').addEventListener('click', () => send({ t: 'pause_all', paused: false }));
+  $('btn-pause-all').addEventListener('click', () => backend?.pauseAll(true));
+  $('btn-resume-all').addEventListener('click', () => backend?.pauseAll(false));
   $('btn-announce-all').addEventListener('click', () => openAnnounceModal('ALL', '전체 모둠 공지사항 발송'));
 
   $('btn-create-room').addEventListener('click', () => {
-    send({
-      t: 'room_create',
+    backend?.createRoom({
       name: $('teacher-room-name').value.trim(),
       maxPlayers: Number($('teacher-room-max').value),
       includeJoker: $('teacher-room-joker').checked,
@@ -181,14 +173,14 @@ export function bindTeacher() {
         openQRModal(room);
         break;
       case 'toggle-pause':
-        send({ t: 'room_pause', code: room.code, paused: !room.paused });
+        backend?.setPaused(room.code, !room.paused);
         break;
       case 'announce':
         openAnnounceModal(room.code, `[${room.name}] 공지사항 발송`);
         break;
       case 'delete':
         if (confirm(`"${room.name}" 방을 삭제할까요?\n진행 중인 게임이 끝나고 참가자는 방에서 나가게 됩니다.`)) {
-          send({ t: 'room_delete', code: room.code });
+          backend?.deleteRoom(room.code);
         }
         break;
       default:
@@ -200,7 +192,7 @@ export function bindTeacher() {
   $('btn-send-announce').addEventListener('click', () => {
     const text = $('announce-input').value.trim();
     if (!text) return;
-    send({ t: 'announce', target: announceTarget, text });
+    backend?.announce(announceTarget, text);
     hide('modal-announce');
   });
 }

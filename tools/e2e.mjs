@@ -7,13 +7,19 @@
  * 스크린샷은 production/qa/evidence/ 에 남긴다.
  */
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { WebSocket } from 'ws';
 
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const PORT = 3101;
+// E2E_BACKEND=firebase : 서버 코드 없는 정적 사이트(site/)를 띄워 Firebase 방식으로 검증한다 (npm run build:site 먼저)
+const FIREBASE = process.env.E2E_BACKEND === 'firebase';
+const PFX = FIREBASE ? 'fb-' : '';
+const PORT = FIREBASE ? 3103 : 3101;
 const PIN = '424242';
 const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = resolve('production/qa/evidence');
@@ -27,21 +33,44 @@ const check = (name, ok, detail = '') => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ----------------------------- 서버 기동 ----------------------------- */
-const server = spawn('node', ['server/index.js'], {
-  env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', TEACHER_PIN: PIN },
-  stdio: ['ignore', 'pipe', 'pipe']
-});
-let serverLog = '';
-server.stdout.on('data', (d) => (serverLog += d));
-server.stderr.on('data', (d) => (serverLog += d));
-for (let i = 0; i < 50 && !serverLog.includes(String(PORT)); i++) await sleep(100);
+let server;
+if (FIREBASE) {
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json' };
+  const root = resolve('site');
+  const http = createServer(async (req, res) => {
+    const path = new URL(req.url, BASE).pathname;
+    try {
+      const file = join(root, path === '/' ? 'index.html' : path);
+      if (!file.startsWith(root)) throw new Error('outside');
+      const body = await readFile(file); // 읽은 뒤에 응답한다 (없는 파일이면 아래 404로)
+      res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain' }); // /api/info 도 여기로 와서 404 → Firebase 방식으로 판단
+      res.end('not found');
+    }
+  });
+  await new Promise((r) => http.listen(PORT, '127.0.0.1', r));
+  server = { kill: () => http.close() };
+} else {
+  server = spawn('node', ['server/index.js'], {
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', TEACHER_PIN: PIN },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let serverLog = '';
+  server.stdout.on('data', (d) => (serverLog += d));
+  server.stderr.on('data', (d) => (serverLog += d));
+  for (let i = 0; i < 50 && !serverLog.includes(String(PORT)); i++) await sleep(100);
+}
 
 /* ------------------------------- 도우미 ------------------------------- */
 const errors = [];
-async function newPage(browser, label) {
-  const page = await browser.newPage();
+/** isolated: 탭끼리 Firebase 익명 계정(uid)을 공유하지 않도록 별도 시크릿 컨텍스트로 연다 (실제로는 사람마다 기기가 다르다) */
+async function newPage(browser, label, isolated = false) {
+  const page = isolated ? await (await browser.createBrowserContext()).newPage() : await browser.newPage();
   await page.setViewport({ width: 1100, height: 760 });
-  page.on('console', (m) => m.type() === 'error' && errors.push(`[${label}] ${m.text()}`));
+  // 제외하는 로그: Firebase 모드의 /api/info 404(서버 감지용이라 정상), 끊김 시험에서 일부러 켠 오프라인 모드
+  page.on('console', (m) => m.type() === 'error' && !(FIREBASE && /Failed to load resource.*404/.test(m.text())) && !/ERR_INTERNET_DISCONNECTED/.test(m.text()) && errors.push(`[${label}] ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`[${label}] ${e.message}`));
   page.on('dialog', (d) => { errors.push(`[${label}] DIALOG: ${d.message()}`); d.dismiss(); });
   return page;
@@ -50,7 +79,7 @@ async function newPage(browser, label) {
 const shot = async (page, name) => {
   await page.bringToFront(); // 백그라운드 탭은 화면 프레임을 그리지 않는다
   await sleep(250);
-  return page.screenshot({ path: `${OUT}/${name}.png` });
+  return page.screenshot({ path: `${OUT}/${PFX}${name}.png` });
 };
 
 /** 탭을 앞으로 가져온 뒤 버튼을 클릭한다 */
@@ -159,7 +188,7 @@ const noLeak = (v) =>
   v.players.every((p, s) => s === v.mySeat || p.hand.every((t) => t.revealed || t.value === null));
 
 /* ------------------------------ 시나리오 ------------------------------ */
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', protocolTimeout: 30000, args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', protocolTimeout: 30000, args: ['--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 
 try {
   /* 1) 싱글 */
@@ -203,25 +232,42 @@ try {
 
   /* 2) 온라인 (교사 → 방 생성 → 학생 2명) */
   {
-    const rooms = await new Promise((resolveRooms, reject) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { Origin: BASE } });
-      const t = setTimeout(() => reject(new Error('teacher ws timeout')), 5000);
-      ws.on('open', () => ws.send(JSON.stringify({ t: 'teacher_auth', pin: PIN })));
-      ws.on('message', (d) => {
-        const m = JSON.parse(d);
-        if (m.t === 'teacher_ok') ws.send(JSON.stringify({ t: 'room_create', name: '<b>1모둠</b>', maxPlayers: 2, includeJoker: true, fillBots: false }));
-        if (m.t === 'rooms' && m.rooms.length > 0) {
-          clearTimeout(t);
-          ws.close();
-          resolveRooms(m.rooms);
-        }
+    let code;
+    let teacherPage = null;
+    if (FIREBASE) {
+      // 이 탭이 방의 호스트가 된다 (규칙 엔진이 여기서 돈다). 게임이 끝날 때까지 열어 둔다.
+      teacherPage = await newPage(browser, 'teacher', true);
+      await teacherPage.goto(BASE, { waitUntil: 'domcontentloaded' });
+      await teacherPage.waitForSelector('#btn-open-teacher');
+      await tap(teacherPage, '#btn-open-teacher');
+      await teacherPage.waitForFunction(() => document.getElementById('teacher-conn-badge').textContent.includes('연결됨'), { timeout: 20000 });
+      await teacherPage.type('#teacher-room-name', '<b>1모둠</b>');
+      await teacherPage.$eval('#teacher-room-max', (el) => { el.value = '2'; });
+      await tap(teacherPage, '#btn-create-room');
+      await teacherPage.waitForSelector('#teacher-rooms-grid button[data-action="qr"]');
+      code = await teacherPage.$eval('#teacher-rooms-grid button[data-action="qr"]', (el) => el.dataset.code);
+      check('교사 브라우저가 Firebase에 방을 만든다', /^[A-Z0-9]{4,8}$/.test(code), code);
+    } else {
+      const rooms = await new Promise((resolveRooms, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { Origin: BASE } });
+        const t = setTimeout(() => reject(new Error('teacher ws timeout')), 5000);
+        ws.on('open', () => ws.send(JSON.stringify({ t: 'teacher_auth', pin: PIN })));
+        ws.on('message', (d) => {
+          const m = JSON.parse(d);
+          if (m.t === 'teacher_ok') ws.send(JSON.stringify({ t: 'room_create', name: '<b>1모둠</b>', maxPlayers: 2, includeJoker: true, fillBots: false }));
+          if (m.t === 'rooms' && m.rooms.length > 0) {
+            clearTimeout(t);
+            ws.close();
+            resolveRooms(m.rooms);
+          }
+        });
       });
-    });
-    const code = rooms[0].code;
-    check('교사 PIN으로 방 생성', /^[A-Z0-9]{4,8}$/.test(code), code);
+      code = rooms[0].code;
+      check('교사 PIN으로 방 생성', /^[A-Z0-9]{4,8}$/.test(code), code);
+    }
 
-    const a = await newPage(browser, 'A');
-    const b = await newPage(browser, 'B');
+    const a = await newPage(browser, 'A', true);
+    const b = await newPage(browser, 'B', true);
     for (const [page, name] of [[a, '<img src=x onerror=alert(1)>'], [b, '민수']]) {
       await page.goto(`${BASE}/?room=${code}`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('#student-nickname'); await sleep(300); await page.bringToFront(); await page.type('#student-nickname', name);
@@ -277,35 +323,50 @@ try {
       check('온라인: 전원 동의하면 새 게임이 시작된다', v.phase === 'SETUP');
     }
 
-    // 끊김 → 재접속 (서버가 좌석 유지)
-    await a.evaluate(async () => (await import('/src/client/session.js')).session.controller.ws.close());
-    await sleep(3500);
+    // 끊김 → 재접속 (같은 좌석 유지)
+    if (FIREBASE) {
+      await a.setOfflineMode(true);
+      await sleep(2500);
+      await a.setOfflineMode(false);
+      await sleep(6000);
+    } else {
+      await a.evaluate(async () => (await import('/src/client/session.js')).session.controller.ws.close());
+      await sleep(3500);
+    }
     const after = await view(a);
     check('온라인: 연결이 끊겨도 같은 좌석으로 자동 재접속', after && after.mySeat !== undefined);
 
     await a.close();
     await b.close();
+    globalThis.__teacherPage = teacherPage;
   }
 
   /* 3) 교사 대시보드 UI */
   {
-    const t = await newPage(browser, 'teacher');
-    await t.goto(BASE, { waitUntil: 'domcontentloaded' });
-    await t.waitForSelector('#btn-open-teacher');
-    await tap(t, '#btn-open-teacher');
-    await t.waitForSelector('#teacher-auth:not(.hidden)');
-    await t.type('#teacher-pin', '000000');
-    await tap(t, '#btn-teacher-auth');
-    await t.waitForSelector('#teacher-auth-error:not(.hidden)');
-    check('교사: 틀린 PIN은 거부된다', true);
-    await t.click('#teacher-pin', { clickCount: 3 });
-    await t.type('#teacher-pin', PIN);
-    await tap(t, '#btn-teacher-auth');
-    await t.waitForSelector('#teacher-auth', { hidden: true });
-    check('교사: 올바른 PIN으로 인증된다', true);
+    let t = globalThis.__teacherPage;
+    if (!FIREBASE) {
+      t = await newPage(browser, 'teacher');
+      await t.goto(BASE, { waitUntil: 'domcontentloaded' });
+      await t.waitForSelector('#btn-open-teacher');
+      await tap(t, '#btn-open-teacher');
+      await t.waitForSelector('#teacher-auth:not(.hidden)');
+      await t.type('#teacher-pin', '000000');
+      await tap(t, '#btn-teacher-auth');
+      await t.waitForSelector('#teacher-auth-error:not(.hidden)');
+      check('교사: 틀린 PIN은 거부된다', true);
+      await t.click('#teacher-pin', { clickCount: 3 });
+      await t.type('#teacher-pin', PIN);
+      await tap(t, '#btn-teacher-auth');
+      await t.waitForSelector('#teacher-auth', { hidden: true });
+      check('교사: 올바른 PIN으로 인증된다', true);
+    } else {
+      await t.bringToFront();
+    }
+    const roomCount = () => t.$$eval('#teacher-rooms-grid button[data-action="qr"]', (n) => n.length);
+    const before = await roomCount();
     await t.type('#teacher-room-name', '<script>x</script>2모둠');
     await tap(t, '#btn-create-room');
-    await t.waitForSelector('#teacher-rooms-grid button[data-action="qr"]');
+    await t.waitForFunction((n) => document.querySelectorAll('#teacher-rooms-grid button[data-action="qr"]').length > n, { timeout: 15000 }, before);
     const scripts = await t.$$eval('#teacher-rooms-grid script', (n) => n.length);
     check('교사: 방 이름의 HTML이 실행되지 않는다 (XSS)', scripts === 0);
     await shot(t, 'e2e-08-teacher-dashboard');
@@ -315,13 +376,21 @@ try {
       const img = document.getElementById('qr-modal-img');
       return img && img.complete && img.naturalWidth > 0;
     }, { timeout: 5000 });
-    check('교사: QR 이미지가 서버에서 만들어져 표시된다', true);
+    check('교사: QR 이미지가 표시된다', true);
     await shot(t, 'e2e-09-teacher-qr');
-    const leakedPin = await t.evaluate((pin) => document.body.innerText.includes(pin), PIN);
-    check('교사: 화면 어디에도 PIN이 출력되지 않는다', !leakedPin);
-    await t.close();
+    if (!FIREBASE) {
+      const leakedPin = await t.evaluate((pin) => document.body.innerText.includes(pin), PIN);
+      check('교사: 화면 어디에도 PIN이 출력되지 않는다', !leakedPin);
+    }
+    if (!FIREBASE) await t.close(); // Firebase 모드는 아래 finally에서 방을 정리한 뒤 함께 닫힌다
   }
 } finally {
+  // Firebase 모드: 호스트 탭이 만든 테스트 방을 DB에서 지운다
+  const allPages = (await Promise.all(browser.browserContexts().map((c) => c.pages()))).flat();
+  for (const page of allPages) {
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide'))).catch(() => {});
+  }
+  if (FIREBASE) await sleep(1500);
   await browser.close();
   server.kill();
 }

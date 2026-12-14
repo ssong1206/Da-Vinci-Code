@@ -4,3 +4,4 @@ dist/
 *.log
 production/session-state/
 production/session-logs/
+site/

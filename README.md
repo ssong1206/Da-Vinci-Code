@@ -49,10 +49,35 @@ tools/e2e.mjs           실제 Chrome으로 하는 종단 검증
 
 핵심 원칙: **규칙 판정은 서버(또는 싱글의 로컬 엔진)에서만** 합니다. 온라인 클라이언트는 자기 좌석의 시야만 받으므로 상대의 숨은 숫자는 네트워크로 전달되지 않습니다.
 
+## 서버 없이 쓰기: GitHub Pages + Firebase
+
+`npm start` 서버가 없어도, 정적 사이트(GitHub Pages)와 Firebase만으로 온라인 플레이가 됩니다.
+페이지가 서버 없는 곳에서 열리면 자동으로 Firebase 방식으로 동작합니다 (`?backend=firebase|server`로 강제 가능).
+
+- **싱글(AI 대전)**: 서버가 필요 없습니다.
+- **온라인(모둠 방)**: **방을 만든 교사의 브라우저 탭이 호스트**가 되어 규칙 엔진을 돌립니다.
+  학생은 행동 요청만 올리고, 자기 좌석의 시야만 받습니다. 보안 규칙이 남의 시야를 읽지 못하게 막으므로
+  학생이 개발자 도구를 열어도 상대의 숨은 숫자는 볼 수 없습니다.
+- **주의**: 학생이 플레이하는 동안 교사 탭을 닫거나 새로 고침하면 방이 닫힙니다.
+  교사(호스트)는 전체 상태를 가지므로 교사를 신뢰하는 구조입니다. 서버 방식의 PIN 대신,
+  방은 만든 사람의 익명 계정만 관리할 수 있습니다.
+- 같은 브라우저의 탭들은 같은 사람(같은 익명 계정)으로 취급됩니다. 학생마다 자기 기기로 접속하세요.
+
+```bash
+npm run build && npm run build:site     # site/ 폴더 생성 (정적 호스팅용)
+firebase deploy --only database,auth    # 보안 규칙과 익명 로그인 설정 배포
+node tools/check-rules.mjs              # 배포된 보안 규칙 검증 (네트워크 필요)
+E2E_BACKEND=firebase npm run e2e        # 실제 Firebase로 종단 검증 (site/ 필요)
+```
+
+`main`에 푸시하면 `.github/workflows/pages.yml`이 테스트 후 자동으로 배포합니다
+(저장소 Settings → Pages → Source를 **GitHub Actions**로 설정해야 합니다).
+Firebase 웹 설정(`src/client/net/firebase/config.js`)은 공개되어도 되는 값입니다.
+
 ## 테스트
 
 ```bash
-npm test      # 단위 + 서버 통합 (66개)
+npm test      # 단위 + 서버 통합
 npm run e2e   # 브라우저 종단 검증 (Chrome 필요) — 스크린샷은 production/qa/evidence/
 ```
 

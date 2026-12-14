@@ -5,16 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>다빈치코드 3D 보드게임</title>
   <!-- 스타일: Tailwind는 CDN 대신 빌드 결과(dist)를 사용합니다. `npm run build:css` -->
-  <link rel="stylesheet" href="/dist/tailwind.css" />
-  <link rel="stylesheet" href="/src/styles/main.css" />
+  <link rel="stylesheet" href="./dist/tailwind.css" />
+  <link rel="stylesheet" href="./src/styles/main.css" />
   <!-- 글꼴: 오프라인이면 시스템 글꼴로 대체됩니다 -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
   <!-- Three.js r128 (npm 패키지를 서버가 /vendor 로 제공 — CDN 불필요) -->
-  <script src="/vendor/three.min.js"></script>
-  <script type="module" src="/src/client/main.js"></script>
-</head>
+  <script src="./vendor/three.min.js"></script>
+  <script type="module" src="./src/client/main.js"></script>
 </head>
 <body>
 
@@ -119,7 +118,7 @@
               <li>• 모둠 방 생성 및 QR코드 크게 보기</li>
               <li>• 방별 / 전체 게임 일시정지 및 재개</li>
               <li>• 방별 / 전체 실시간 공지 배너 발송</li>
-              <li>• 교사 PIN으로 보호되는 대시보드 (서버 터미널에 표시)</li>
+              <li>• 서버 방식은 교사 PIN으로 보호 (터미널에 표시)</li>
             </ul>
             <button id="btn-open-teacher" type="button" class="btn-game w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-900/40">
               교사 대시보드 열기
@@ -138,7 +137,7 @@
     <div id="teacher-auth" class="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/95 p-4">
       <div class="glass rounded-3xl p-6 w-full max-w-sm">
         <h3 class="text-lg font-black text-white mb-1">교사 인증</h3>
-        <p class="text-xs text-slate-400 mb-4">서버를 실행한 터미널에 표시된 <b class="text-amber-300">교사 PIN</b>을 입력하세요.</p>
+        <p id="teacher-auth-desc" class="text-xs text-slate-400 mb-4">서버를 실행한 터미널에 표시된 <b class="text-amber-300">교사 PIN</b>을 입력하세요.</p>
         <input id="teacher-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="PIN"
           class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white tracking-widest focus:outline-none focus:border-amber-400 mb-2" />
         <p id="teacher-auth-error" class="hidden text-xs font-bold text-rose-300 mb-2"></p>
@@ -160,6 +159,7 @@
             <span id="teacher-conn-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300 border border-slate-600">연결 중</span>
           </h2>
           <p class="text-xs text-slate-400">학생 기기에서 방 코드나 QR로 입장하면 실시간 현황, 일시정지, 공지사항이 동기화됩니다.</p>
+          <p id="teacher-host-note" class="hidden text-xs text-amber-300 mt-1">⚠ 이 브라우저 탭이 방의 호스트입니다. 학생이 플레이하는 동안 이 탭을 닫거나 새로 고침하지 마세요.</p>
         </div>
       </div>
       <!-- 전체 제어 버튼 -->

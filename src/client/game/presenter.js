@@ -59,10 +59,11 @@ export function leaveGame() {
 export function setConnection(state) {
   if (state === 'online') hide('overlay-offline');
   else {
-    $('offline-text').innerHTML =
-      state === 'failed'
-        ? '서버에 다시 연결하지 못했습니다.<br>메인으로 나가 다시 입장해 주세요.'
-        : '다시 연결하는 중입니다...<br>그동안 AI 봇이 대신 둡니다.';
+    const text = {
+      failed: '서버에 다시 연결하지 못했습니다.<br>메인으로 나가 다시 입장해 주세요.',
+      host: '선생님 화면과 연결이 끊겼습니다.<br>선생님이 다시 접속하면 이어집니다.'
+    };
+    $('offline-text').innerHTML = text[state] || '다시 연결하는 중입니다...<br>그동안 AI 봇이 대신 둡니다.';
     show('overlay-offline');
   }
 }

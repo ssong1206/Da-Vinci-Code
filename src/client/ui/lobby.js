@@ -3,6 +3,8 @@ import { $, show, hide } from '../dom.js';
 import { session } from '../session.js';
 import { LocalController } from '../net/localController.js';
 import { OnlineController } from '../net/onlineController.js';
+import { FirebaseController } from '../net/firebase/firebaseController.js';
+import { detectBackend } from '../net/backend.js';
 import { enterGame, leaveGame, handleUpdate, setConnection } from '../game/presenter.js';
 import { showToast } from './hud.js';
 import { showAnnouncement } from './flowUi.js';
@@ -34,14 +36,15 @@ function startSingle() {
 }
 
 /** 모둠 방에 들어간다. 새로고침 후 자동 복귀에도 같은 함수를 쓴다. */
-export function joinRoom(code, name) {
+export async function joinRoom(code, name) {
   clearJoinError();
   if (!/^[A-Z0-9]{4,8}$/.test(code)) {
     showJoinError('방 코드를 확인해 주세요. (영문/숫자 6자리)');
     return;
   }
 
-  const controller = new OnlineController({
+  const Controller = (await detectBackend()) === 'firebase' ? FirebaseController : OnlineController;
+  const controller = new Controller({
     code,
     name,
     handlers: {
