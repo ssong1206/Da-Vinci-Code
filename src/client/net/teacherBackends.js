@@ -21,7 +21,9 @@ import { cleanText } from '../../shared/roomCore.js';
 export class ServerTeacher {
   constructor(handlers) {
     this.handlers = handlers;
+    this.kind = 'server';
     this.requiresPin = true;
+    this.pinHelp = '서버를 실행한 터미널에 표시된 <b class="text-amber-300">교사 PIN</b>을 입력하세요.';
     this.ws = null;
   }
 
@@ -118,20 +120,74 @@ function randomCode() {
 export class FirebaseTeacher {
   constructor(handlers) {
     this.handlers = handlers;
-    this.requiresPin = false;
+    this.kind = 'firebase';
+    this.requiresPin = true;
+    this.pinHelp = 'Firebase 콘솔에서 직접 정해 둔 <b class="text-amber-300">교사 PIN</b>을 입력하세요.';
     this.hosts = new Map();
     this.fb = null;
+    this.entered = false;
+    this.ready = null;
   }
 
-  async connect() {
+  /**
+   * 연결 후, 이 브라우저가 이미 교사로 등록되어 있으면 PIN 입력 없이 들어간다.
+   * 등록 정보(teachers/{uid})는 DB가 현재 PIN과 맞는지 다시 검사하므로, PIN을 바꾸면 자동으로 무효가 된다.
+   */
+  connect() {
+    this.ready = this.#connect();
+    return this.ready;
+  }
+
+  async #connect() {
     this.handlers.onStatus('연결 중', 'warn');
     try {
       this.fb = await loadFirebase();
-      await this.#removeStaleRooms();
+      const { sdk, db, uid } = this.fb;
+      const saved = (await sdk.get(sdk.ref(db, `teachers/${uid}`))).val();
+      if (typeof saved === 'string' && (await this.#register(saved))) {
+        await this.#enter();
+        return;
+      }
     } catch (err) {
       this.handlers.onStatus('연결 실패', 'bad');
       this.handlers.onAuthError(friendlyError(err));
       return;
+    }
+    this.handlers.onStatus('PIN 인증 필요', 'warn');
+  }
+
+  /** PIN을 DB에 적어 본다. DB 규칙이 설정된 PIN과 같을 때만 쓰기를 허락한다. */
+  async #register(pin) {
+    const { sdk, db, uid } = this.fb;
+    try {
+      await sdk.set(sdk.ref(db, `teachers/${uid}`), pin);
+      return true;
+    } catch (err) {
+      if (/permission/i.test(String(err?.code || err?.message))) return false;
+      throw err;
+    }
+  }
+
+  async auth(pin) {
+    await this.ready; // 연결이 끝나기 전에 PIN을 제출해도 무시되지 않게 한다
+    if (!this.fb) return;
+    const value = String(pin ?? '').trim();
+    if (!value) return this.handlers.onAuthError('PIN을 입력해 주세요.');
+    try {
+      if (await this.#register(value)) await this.#enter();
+      else this.handlers.onAuthError('PIN이 맞지 않습니다. (Firebase 콘솔에 PIN을 아직 정하지 않았다면 먼저 정해 주세요.)');
+    } catch (err) {
+      this.handlers.onAuthError(friendlyError(err));
+    }
+  }
+
+  async #enter() {
+    if (this.entered) return;
+    this.entered = true;
+    try {
+      await this.#removeStaleRooms();
+    } catch {
+      /* 정리는 다음 접속 때 다시 시도한다 */
     }
     // 탭을 닫거나 이동할 때 최대한 방을 정리한다 (못 지워도 다음 접속 때 #removeStaleRooms가 정리한다)
     window.addEventListener('pagehide', () => this.close());
@@ -151,8 +207,6 @@ export class FirebaseTeacher {
       await sdk.remove(sdk.ref(db, `roomsPub/${code}`)).catch(() => {});
     }
   }
-
-  auth() {}
 
   #emit() {
     const list = [...this.hosts.values()].map((h) => h.summary).sort((a, b) => b.createdAt - a.createdAt);
@@ -184,7 +238,11 @@ export class FirebaseTeacher {
       await host.open();
     } catch (err) {
       this.hosts.delete(code);
-      this.handlers.onAuthError(friendlyError(err));
+      // 방 만들기가 거부되면 PIN이 바뀌었을 수 있다 → 다시 PIN을 받는다
+      if (/permission/i.test(String(err?.code || err?.message))) {
+        this.entered = false;
+        this.handlers.onAuthError('교사 인증이 만료되었습니다. PIN을 다시 입력해 주세요.');
+      } else this.handlers.onAuthError(friendlyError(err));
     }
     this.#emit();
   }

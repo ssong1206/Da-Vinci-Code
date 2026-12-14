@@ -6,7 +6,8 @@
  *    - 각 클라이언트의 view에 상대 패 숫자가 없는지(숨김 정보) 확인
  * 스크린샷은 production/qa/evidence/ 에 남긴다.
  */
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -21,6 +22,22 @@ const FIREBASE = process.env.E2E_BACKEND === 'firebase';
 const PFX = FIREBASE ? 'fb-' : '';
 const PORT = FIREBASE ? 3103 : 3101;
 const PIN = '424242';
+
+// Firebase 모드: 교사 PIN은 DB의 config/teacherPin 에 있다. 실제로 쓰는 PIN을 건드리지 않도록
+// E2E_TEACHER_PIN 으로 알려 주거나, PIN이 비어 있을 때만 임시 PIN을 넣었다가 끝나면 지운다.
+const fbCli = (...a) => execFileSync('firebase', ['database:' + a[0], ...a.slice(1)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+let FB_PIN = process.env.E2E_TEACHER_PIN || '';
+let tempPin = false;
+let e2eTeacherUid = null;
+if (FIREBASE && !FB_PIN) {
+  if (fbCli('get', '/config/teacherPin') !== 'null') {
+    console.error('Firebase에 이미 교사 PIN이 설정되어 있습니다. 덮어쓰지 않으려면 E2E_TEACHER_PIN=<그 PIN> 으로 실행하세요.');
+    process.exit(2);
+  }
+  FB_PIN = randomBytes(6).toString('hex');
+  fbCli('set', '/config/teacherPin', '--data', JSON.stringify(FB_PIN), '--force');
+  tempPin = true;
+}
 const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = resolve('production/qa/evidence');
 mkdirSync(OUT, { recursive: true });
@@ -245,7 +262,18 @@ try {
       await teacherPage.goto(BASE, { waitUntil: 'domcontentloaded' });
       await teacherPage.waitForSelector('#btn-open-teacher');
       await tap(teacherPage, '#btn-open-teacher');
+      // PIN 인증: 틀린 PIN은 거부되고, 맞는 PIN이면 들어간다 (PIN은 DB에만 있고 화면·코드에는 없다)
+      await teacherPage.waitForSelector('#teacher-auth:not(.hidden)');
+      await teacherPage.type('#teacher-pin', 'wrong-pin-000');
+      await tap(teacherPage, '#btn-teacher-auth');
+      await teacherPage.waitForSelector('#teacher-auth-error:not(.hidden)');
+      check('교사(Firebase): 틀린 PIN은 거부된다', (await teacherPage.$eval('#teacher-auth', (e) => !e.classList.contains('hidden'))));
+      await teacherPage.click('#teacher-pin', { clickCount: 3 });
+      await teacherPage.type('#teacher-pin', FB_PIN);
+      await tap(teacherPage, '#btn-teacher-auth');
       await teacherPage.waitForFunction(() => document.getElementById('teacher-conn-badge').textContent.includes('연결됨'), { timeout: 20000 });
+      check('교사(Firebase): 올바른 PIN으로 인증된다', await teacherPage.$eval('#teacher-auth', (e) => e.classList.contains('hidden')));
+      e2eTeacherUid = await teacherPage.evaluate(async () => (await (await import('./src/client/net/firebase/client.js')).loadFirebase()).uid);
       await teacherPage.type('#teacher-room-name', '<b>1모둠</b>');
       await teacherPage.$eval('#teacher-room-max', (el) => { el.value = '2'; });
       await tap(teacherPage, '#btn-create-room');
@@ -406,6 +434,9 @@ try {
   if (FIREBASE) await sleep(1500);
   await browser.close();
   server.kill();
+  // 임시로 넣은 PIN과 이번 시험이 만든 교사 등록 정보를 지운다 (실제 PIN·다른 교사 등록은 건드리지 않는다)
+  if (FIREBASE && e2eTeacherUid) try { fbCli('remove', `/teachers/${e2eTeacherUid}`, '--force'); } catch { /* 이미 없음 */ }
+  if (tempPin) try { fbCli('remove', '/config/teacherPin', '--force'); } catch { /* 이미 없음 */ }
 }
 
 check('브라우저 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));

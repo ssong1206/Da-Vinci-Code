@@ -128,7 +128,7 @@
               <li>• 모둠 방 생성 및 QR코드 크게 보기</li>
               <li>• 방별 / 전체 게임 일시정지 및 재개</li>
               <li>• 방별 / 전체 실시간 공지 배너 발송</li>
-              <li>• 서버 방식은 교사 PIN으로 보호 (터미널에 표시)</li>
+              <li>• 교사 PIN으로 보호 (서버: 터미널에 표시 / Firebase: 직접 설정)</li>
             </ul>
             <button id="btn-open-teacher" type="button" class="btn-game w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-900/40">
               교사 대시보드 열기
@@ -143,12 +143,12 @@
        2. 교사 대시보드 화면
   ========================================================== -->
   <div id="screen-teacher" class="hidden fixed inset-0 z-30 flex flex-col bg-slate-950/92 backdrop-blur-md p-4 sm:p-6 overflow-hidden">
-    <!-- 교사 PIN 인증 (서버 터미널에 표시된 PIN) -->
+    <!-- 교사 PIN 인증 (서버: 터미널에 표시된 PIN / Firebase: 콘솔에 정해 둔 PIN) -->
     <div id="teacher-auth" class="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/95 p-4">
       <div class="glass rounded-3xl p-6 w-full max-w-sm">
         <h3 class="text-lg font-black text-white mb-1">교사 인증</h3>
         <p id="teacher-auth-desc" class="text-xs text-slate-400 mb-4">서버를 실행한 터미널에 표시된 <b class="text-amber-300">교사 PIN</b>을 입력하세요.</p>
-        <input id="teacher-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="PIN"
+        <input id="teacher-pin" type="password" autocomplete="off" maxlength="40" placeholder="PIN"
           class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white tracking-widest focus:outline-none focus:border-amber-400 mb-2" />
         <p id="teacher-auth-error" class="hidden text-xs font-bold text-rose-300 mb-2"></p>
         <div class="flex gap-2.5 mt-2">

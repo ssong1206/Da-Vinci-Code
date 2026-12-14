@@ -3,11 +3,18 @@
     ".read": false,
     ".write": false,
 
+    "teachers": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('config/teacherPin').exists() && newData.isString() && newData.val() === root.child('config/teacherPin').val() + ''))"
+      }
+    },
+
     "roomsPub": {
       ".read": "auth != null",
       ".indexOn": ["meta/hostUid"],
       "$code": {
-        ".write": "auth != null && ((!data.exists() && newData.child('meta/hostUid').val() === auth.uid) || data.child('meta/hostUid').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('meta/hostUid').val() === auth.uid && root.child('config/teacherPin').exists() && root.child('teachers/' + auth.uid).val() === root.child('config/teacherPin').val() + '') || data.child('meta/hostUid').val() === auth.uid)",
         "members": {
           "$uid": {
             ".write": "auth != null && auth.uid === $uid && root.child('roomsPub/' + $code + '/meta').exists()",

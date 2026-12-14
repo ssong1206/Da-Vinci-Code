@@ -3,7 +3,20 @@
  *   node tools/check-rules.mjs
  * 익명 사용자 3명(호스트 H, 학생 S, 타인 X)을 만들어 "되어야 할 것"과 "막혀야 할 것"을 확인한다.
  */
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomInt } from 'node:crypto';
 import { firebaseConfig as cfg } from '../src/client/net/firebase/config.js';
+
+// 교사 PIN(config/teacherPin)은 관리자만 쓸 수 있어 Firebase CLI(로그인된 소유자)로 다룬다.
+// 시험용 임의 PIN을 잠깐 넣었다가 끝나면 지운다. 이미 PIN이 있으면 덮어쓰지 않고 중단한다.
+const admin = (...args) => execFileSync('firebase', ['database:' + args[0], ...args.slice(1), '--force'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const adminPin = () => execFileSync('firebase', ['database:get', '/config/teacherPin'], { encoding: 'utf8' }).trim();
+if (adminPin() !== 'null') {
+  console.error('이미 교사 PIN이 설정되어 있어 규칙 시험을 중단합니다 (설정을 덮어쓰지 않기 위해).');
+  process.exit(2);
+}
+const TEST_PIN = randomBytes(6).toString('hex');
+admin('set', '/config/teacherPin', '--data', JSON.stringify(TEST_PIN));
 
 const code = `RULE${Math.floor(Math.random() * 9000 + 1000)}`;
 const results = [];
@@ -42,6 +55,16 @@ async function db(user, method, path, body) {
 const [H, S, X] = await Promise.all([newUser(), newUser(), newUser()]);
 
 try {
+  const preCreate = await db(H, 'PUT', `roomsPub/${code}`, { meta: { hostUid: H.uid, name: 't', maxPlayers: 2, hostBeat: Date.now() }, lobby: { started: false } });
+  check('교사 등록 전에는 방을 만들 수 없다', !preCreate.ok);
+
+  check('틀린 PIN으로는 교사로 등록되지 않는다', !(await db(H, 'PUT', `teachers/${H.uid}`, 'wrong-pin-000')).ok);
+  check('남의 uid 칸에 교사 등록을 할 수 없다', !(await db(X, 'PUT', `teachers/${H.uid}`, TEST_PIN)).ok);
+  check('PIN 설정값(config)은 누구도 읽을 수 없다', !(await db(H, 'GET', 'config/teacherPin')).ok && !(await db(H, 'GET', 'config')).ok);
+  check('올바른 PIN이면 교사로 등록된다', (await db(H, 'PUT', `teachers/${H.uid}`, TEST_PIN)).ok);
+  check('교사 등록 정보는 본인만 읽는다', (await db(H, 'GET', `teachers/${H.uid}`)).ok && !(await db(X, 'GET', `teachers/${H.uid}`)).ok);
+  check('등록하지 않은 사람은 방을 만들 수 없다', !(await db(X, 'PUT', `roomsPub/${code}Z`, { meta: { hostUid: X.uid } })).ok);
+
   const create = await db(H, 'PUT', `roomsPub/${code}`, { meta: { hostUid: H.uid, name: 't', maxPlayers: 2, hostBeat: Date.now() }, lobby: { started: false } });
   check('호스트는 방을 만들 수 있다', create.ok);
 
@@ -95,10 +118,21 @@ try {
 
   const rootRead = await db(X, 'GET', '');
   check('데이터베이스 루트는 읽을 수 없다', !rootRead.ok);
+
+  // PIN을 바꾸면 예전 PIN으로 등록한 교사는 새 방을 못 만든다. (숫자로만 저장해도 문자열 PIN과 맞아야 한다.)
+  const NUM_PIN = randomInt(10000000, 99999999);
+  admin('set', '/config/teacherPin', '--data', String(NUM_PIN));
+  const newRoom = { meta: { hostUid: H.uid, name: 't2', maxPlayers: 2, hostBeat: Date.now() }, lobby: { started: false } };
+  check('PIN을 바꾸면 예전 PIN으로 등록한 교사는 새 방을 만들 수 없다', !(await db(H, 'PUT', `roomsPub/${code}N`, newRoom)).ok);
+  check('숫자로 저장된 PIN도 문자열 입력과 맞게 비교된다', (await db(H, 'PUT', `teachers/${H.uid}`, String(NUM_PIN))).ok);
+  check('새 PIN으로 다시 등록하면 방을 만들 수 있다', (await db(H, 'PUT', `roomsPub/${code}N`, newRoom)).ok);
+  await db(H, 'DELETE', `roomsPub/${code}N`);
 } finally {
   await db(H, 'DELETE', `views/${code}`);
   await db(H, 'DELETE', `actions/${code}`);
   await db(H, 'DELETE', `roomsPub/${code}`);
+  await db(H, 'DELETE', `teachers/${H.uid}`);
+  admin('remove', '/config/teacherPin');
 }
 
 function code2() {

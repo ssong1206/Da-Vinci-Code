@@ -2,7 +2,7 @@
  * 교사 대시보드. 서버에 PIN으로 인증한 뒤 방 생성/삭제, 일시정지, 공지, QR 공유를 한다.
  * 방 이름·참가자 이름은 학생이 정할 수 있는 값이므로 HTML에 넣기 전에 반드시 이스케이프한다.
  */
-import { $, show, hide, toggle, escapeHtml } from '../dom.js';
+import { $, show, hide, escapeHtml } from '../dom.js';
 import { switchScreen } from '../screens.js';
 import { detectBackend } from '../net/backend.js';
 import { createTeacherBackend } from '../net/teacherBackends.js';
@@ -39,14 +39,11 @@ async function openTeacher() {
     onAuthed: () => {
       hide('teacher-auth');
       $('teacher-pin').value = '';
-      $('teacher-host-note').classList.toggle('hidden', backend.requiresPin);
+      $('teacher-host-note').classList.toggle('hidden', backend.kind !== 'firebase');
     },
     onAuthError: (text) => {
-      // PIN이 필요 없는 방식(Firebase)에서는 PIN 입력칸 없이 오류만 보여 준다
-      const needsPin = backend?.requiresPin ?? true;
-      toggle('teacher-pin', needsPin);
-      toggle('btn-teacher-auth', needsPin);
-      toggle('teacher-auth-desc', needsPin);
+      // 어떤 방식이든 PIN 입력칸을 보여 준다 (서버: 터미널의 PIN, Firebase: 콘솔에 정해 둔 PIN)
+      $('teacher-auth-desc').innerHTML = backend?.pinHelp ?? '';
       show('teacher-auth');
       showAuthError(text);
     },
@@ -59,12 +56,9 @@ async function openTeacher() {
     }
   });
 
-  if (backend.requiresPin) {
-    show('teacher-auth');
-    setTimeout(() => $('teacher-pin').focus(), 50);
-  } else {
-    hide('teacher-auth');
-  }
+  $('teacher-auth-desc').innerHTML = backend.pinHelp;
+  show('teacher-auth');
+  setTimeout(() => $('teacher-pin').focus(), 50);
   backend.connect();
 }
 
