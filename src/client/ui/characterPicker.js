@@ -3,7 +3,7 @@
  * 선택은 이 기기에 기억해 두었다가 다음에도 같은 동물로 시작한다.
  */
 import { el } from '../dom.js';
-import { CHARACTERS, cleanAvatar, getCharacter, readyAvatars } from '../../shared/characters.js';
+import { CHARACTERS, CHARACTERS_ENABLED, cleanAvatar, getCharacter, readyAvatars } from '../../shared/characters.js';
 
 const STORE_KEY = 'dvc.avatar';
 
@@ -26,6 +26,7 @@ let selected = null;
 
 /** 지금 고른 캐릭터 id (고를 수 있는 캐릭터가 없으면 null) */
 export function getAvatar() {
+  if (!CHARACTERS_ENABLED) return null;
   if (selected === null) selected = load();
   return selected;
 }
@@ -87,6 +88,11 @@ function choose(id) {
  * @param {{onChange?:(id:string)=>void}} [opts]
  */
 export function mountPicker(container, opts = {}) {
+  if (!CHARACTERS_ENABLED) {
+    // 선택기와 그 제목(바로 앞 label, 또는 부모 안의 안내 문구)까지 통째로 숨긴다
+    (container.closest('[data-picker-block]') || container.parentElement)?.classList.add('hidden');
+    return null;
+  }
   const entry = { container, onChange: opts.onChange };
   mounted.add(entry);
   render(entry);

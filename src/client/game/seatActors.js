@@ -12,7 +12,7 @@
 import { $ } from '../dom.js';
 import { threeEnv } from '../three/env.js';
 import { displaySeat, getSeatLayout } from '../three/layout.js';
-import { getCharacter, POSES, SIDE_POSES } from '../../shared/characters.js';
+import { CHARACTERS_ENABLED, getCharacter, POSES, SIDE_POSES } from '../../shared/characters.js';
 import { avatarSrc } from '../ui/characterPicker.js';
 
 const HAND_SCALE = 0.42; // 앞발 그림은 몸 그림보다 크게 그려져 있어 줄여서 쓴다.
@@ -149,7 +149,7 @@ export function layoutSeatActors() {
 
 /** 현재 시야에 맞춰 좌석별 캐릭터를 만들고 기본 포즈를 정한다 */
 export function syncSeatActors(view) {
-  if (!threeEnv.camera) return;
+  if (!CHARACTERS_ENABLED || !threeEnv.camera) return;
   const n = view.players.length;
   if (n !== lastPlayerCount) {
     clearSeatActors();
@@ -261,7 +261,7 @@ function playHand(a, pose, target, { tileColor = null, ms = 1100 } = {}) {
 
 /** 이번 갱신에 들어온 게임 이벤트를 연출로 바꾼다 */
 export function playSeatEvents(view, events) {
-  if (!threeEnv.camera) return;
+  if (!CHARACTERS_ENABLED || !threeEnv.camera) return;
   layoutSeatActors();
   const at = (seat) => actors.get(seat);
 

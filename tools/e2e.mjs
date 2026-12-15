@@ -15,6 +15,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { WebSocket } from 'ws';
+import { CHARACTERS_ENABLED } from '../src/shared/characters.js';
 
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 // E2E_BACKEND=firebase : 서버 코드 없는 정적 사이트(site/)를 띄워 Firebase 방식으로 검증한다 (npm run build:site 먼저)
@@ -215,8 +216,13 @@ try {
     await page.waitForSelector('#btn-start-single'); await sleep(600); await shot(page, 'e2e-01-lobby');
     check('로비 렌더링', (await page.$('#btn-start-single')) !== null);
     const cards = await page.$$eval('#picker-single .avatar-card', (b) => b.map((x) => ({ id: x.dataset.avatar, disabled: x.disabled, pressed: x.getAttribute('aria-pressed') })));
-    check('로비: 동물 6종이 보이고 그림이 준비된 것만 고를 수 있다', cards.length === 6 && cards.filter((c) => !c.disabled).length >= 1 && cards.find((c) => c.id === 'bulldog')?.pressed === 'true', JSON.stringify(cards));
-    await page.click('#picker-single [data-avatar="bulldog"]');
+    if (CHARACTERS_ENABLED) {
+      check('로비: 동물 6종이 보이고 그림이 준비된 것만 고를 수 있다', cards.length === 6 && cards.filter((c) => !c.disabled).length >= 1 && cards.find((c) => c.id === 'bulldog')?.pressed === 'true', JSON.stringify(cards));
+      await page.click('#picker-single [data-avatar="bulldog"]');
+    } else {
+      const pickerShown = await page.$eval('#picker-single', (e) => e.offsetParent !== null);
+      check('로비: 캐릭터를 끈 상태에서는 동물 선택기가 보이지 않는다', cards.length === 0 && !pickerShown);
+    }
 
     await page.click('#single-player-count-group [data-count="3"]');
     await page.click('#btn-start-single');
@@ -228,7 +234,8 @@ try {
     const choices = await page.$$eval('#setup-choose-buttons button', (b) => b.length);
     check('준비 단계에서 색 구성을 직접 고른다 (4장이면 5가지 선택지)', choices === 5, `${choices}개`);
     const actorsSingle = await page.$$eval('.seat-actor', (n) => n.map((e) => e.dataset.avatar));
-    check('싱글: 3인 모두 동물 캐릭터가 앉아 있다', actorsSingle.length === 3 && actorsSingle.every(Boolean), JSON.stringify(actorsSingle));
+    check(CHARACTERS_ENABLED ? '싱글: 3인 모두 동물 캐릭터가 앉아 있다' : '싱글: 캐릭터를 끈 상태에서는 좌석에 캐릭터가 없다',
+      CHARACTERS_ENABLED ? actorsSingle.length === 3 && actorsSingle.every(Boolean) : actorsSingle.length === 0, JSON.stringify(actorsSingle));
 
     const finished = await playToEnd([page], {
       onPhase: async (p, phase) => {
@@ -317,7 +324,8 @@ try {
 
     // 대기실: 입장하면 내가 고른 동물이 방 모두에게 보인다
     const portraits = await a.$$eval('#waiting-members .member-avatar img', (n) => n.map((i) => i.getAttribute('src')));
-    check('대기실에서 모든 친구의 동물 캐릭터가 보인다', portraits.length === 2 && portraits.every((src) => src.includes('/characters/bulldog/')), JSON.stringify(portraits));
+    check(CHARACTERS_ENABLED ? '대기실에서 모든 친구의 동물 캐릭터가 보인다' : '대기실에 캐릭터 그림이 없다',
+      CHARACTERS_ENABLED ? portraits.length === 2 && portraits.every((src) => /\/characters\/\w+\//.test(src)) : portraits.length === 0, JSON.stringify(portraits));
 
     const hostHasStart = await a.$eval('#btn-waiting-start', (e) => !e.classList.contains('hidden'));
     const guestHasStart = await b.$eval('#btn-waiting-start', (e) => !e.classList.contains('hidden'));
@@ -349,13 +357,15 @@ try {
     check('온라인: 2명이 끝까지 진행하고 승자가 나온다', finished);
     check('온라인: 두 클라이언트의 좌석이 서로 다르다', seatsDistinct);
     const actorsOnline = await a.$$eval('.seat-actor', (n) => n.map((e) => e.dataset.avatar));
-    check('온라인: 모든 좌석에 동물 캐릭터가 앉아 있다', actorsOnline.length === 2 && actorsOnline.every(Boolean), JSON.stringify(actorsOnline));
+    check(CHARACTERS_ENABLED ? '온라인: 모든 좌석에 동물 캐릭터가 앉아 있다' : '온라인: 캐릭터를 끈 상태에서는 좌석에 캐릭터가 없다',
+      CHARACTERS_ENABLED ? actorsOnline.length === 2 && actorsOnline.every(Boolean) : actorsOnline.length === 0, JSON.stringify(actorsOnline));
     // 진행 중 여러 번 확인
     check('온라인: 상대의 숨은 패 값이 클라이언트에 전달되지 않는다', !leak);
 
     if (finished) {
       await tap(a, '#btn-play-again');
-      await sleep(400);
+      // 투표 수가 반영될 때까지 기다린다 (Firebase 는 호스트 탭을 한 바퀴 돌아와야 해서 0.4초로는 모자랄 수 있다)
+      await a.waitForFunction(() => /1\/2/.test(document.getElementById('play-again-label').textContent), { timeout: 10000 }).catch(() => {});
       const waiting = await a.$eval('#play-again-label', (e) => e.textContent);
       check('온라인: 다시 하기는 투표 방식 (모두 동의해야 시작)', /1\/2/.test(waiting), waiting);
       await tap(b, '#btn-play-again');

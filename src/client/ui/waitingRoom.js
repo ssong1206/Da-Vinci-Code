@@ -2,7 +2,7 @@
 import { $, el, show, hide } from '../dom.js';
 import { session } from '../session.js';
 import { mountPicker, avatarSrc } from './characterPicker.js';
-import { getCharacter } from '../../shared/characters.js';
+import { CHARACTERS_ENABLED, getCharacter } from '../../shared/characters.js';
 
 let current = null; // 대기실이 속한 OnlineController
 
@@ -19,14 +19,14 @@ export function renderWaitingRoom(controller, room, isHost) {
     const row = el('li', 'flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-800/80 border border-slate-700/60');
     const who = el('span', 'flex items-center gap-2 min-w-0');
     const portrait = el('span', 'member-avatar shrink-0 block w-9 h-9 rounded-lg overflow-hidden bg-slate-950/60 border border-slate-700');
-    if (getCharacter(m.avatar)?.ready) {
+    if (CHARACTERS_ENABLED && getCharacter(m.avatar)?.ready) {
       const img = el('img', 'w-full h-full object-cover object-top');
       img.src = avatarSrc(m.avatar);
       img.alt = getCharacter(m.avatar).name;
       img.draggable = false;
       portrait.appendChild(img);
     }
-    who.appendChild(portrait);
+    if (CHARACTERS_ENABLED) who.appendChild(portrait);
     who.appendChild(el('span', 'text-sm font-bold text-white truncate', m.name));
     row.appendChild(who);
     const tags = el('span', 'flex items-center gap-1.5 shrink-0');
